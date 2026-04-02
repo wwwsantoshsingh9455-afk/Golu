@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TERMINAL BREAKER: V12 STEALTH</title>
+    <style>
+        :root { --neon: #00ff41; --fail: #ff3131; --warn: #ffae00; --bg: #000; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* Header & Nav */
+        .header-bar { font-size: 0.75em; padding: 10px 15px; display: flex; justify-content: space-between; border-bottom: 1px solid #1a1a1a; background: #050505; align-items: center; height: 45px; box-sizing: border-box; }
+        .nav-btn { background: #222; padding: 6px 12px; border-radius: 4px; cursor: pointer; color: #fff; border: 1px solid #444; font-weight: bold; font-size: 0.85em; }
+        
+        /* Inventory Bar */
+        .inventory-bar { background: #0a0a0a; border-bottom: 1px solid #222; padding: 5px 15px; display: flex; gap: 15px; font-size: 0.7em; color: #555; height: 30px; box-sizing: border-box; align-items: center; }
+        .inv-count { color: var(--warn); font-weight: bold; }
+
+        /* Terminal - Ye area ab auto-shrink nahi hoga */
+        .terminal-container { flex: 1; margin: 5px; border: 1px solid #222; background: rgba(0, 8, 0, 0.98); position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+        #term-scroll { flex: 1; padding: 12px; overflow-y: auto; font-size: 0.82em; line-height: 1.5; scroll-behavior: smooth; }
+        
+        .input-line { padding: 10px; border-top: 1px solid #1a1a1a; display: flex; align-items: center; min-height: 20px; }
+        .prompt { font-weight: bold; margin-right: 6px; }
+        .cursor { display: inline-block; width: 8px; height: 14px; background: var(--neon); animation: blink 0.8s infinite; }
+        
+        /* KEYPAD FIXED HEIGHT - Ye size kabhi nahi badlega */
+        .keypad-wrapper { background: #050505; height: 300px; padding: 5px; box-sizing: border-box; position: relative; flex-shrink: 0; border-top: 1px solid #222; }
+        
+        #num-pad, #alpha-pad { 
+            display: grid; gap: 4px; position: absolute; top: 5px; left: 5px; width: calc(100% - 10px); height: calc(100% - 10px);
+        }
+        
+        #num-pad { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, 1fr); }
+        #alpha-pad { display: none; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(4, 1fr); gap: 3px; }
+        
+        .key { background: rgba(0, 255, 65, 0.05); border: 1px solid #222; color: var(--neon); display: flex; align-items: center; justify-content: center; font-size: 1.1em; border-radius: 4px; cursor: pointer; user-select: none; }
+        .key:active { background: var(--neon); color: #000; }
+        .full-wide { grid-column: span 3; font-size: 0.75em !important; }
+
+        /* Overlays */
+        #system-notif { display: none; position: absolute; top: 20%; left: 50%; transform: translateX(-50%); background: #050505; border: 1px solid var(--neon); padding: 15px 25px; z-index: 500; box-shadow: 0 0 20px rgba(0,255,65,0.3); text-align: center; width: 75%; }
+        .overlay { display: none; position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.95); z-index: 300; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .modal-content { border: 1px solid var(--neon); padding: 20px; width: 85%; background: #050505; box-shadow: 0 0 15px var(--neon); max-height: 80vh; overflow-y: auto; }
+        .setting-btn { display: block; width: 100%; padding: 12px; margin: 8px 0; background: #111; color: var(--neon); border: 1px solid var(--neon); cursor: pointer; text-align: center; font-weight: bold; }
+
+        #loading-screen { display: none; background: #000; z-index: 400; flex-direction: column; align-items: center; justify-content: center; position: absolute; top:0; left:0; width:100%; height:100%; }
+        .progress-bar { width: 80%; height: 12px; border: 1px solid var(--neon); margin-top: 15px; position: relative; background: #111; }
+        .progress-fill { width: 0%; height: 100%; background: var(--neon); box-shadow: 0 0 10px var(--neon); transition: width 0.05s linear; }
+        
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div id="system-notif">
+    <div id="notif-text">SYSTEM UPDATE</div>
+    <button class="setting-btn" style="margin-top:10px; font-size:0.7em;" onclick="closeNotif()">OK</button>
+</div>
+
+<div class="header-bar">
+    <div>TIME: <span id="timer-display">OFFLINE</span></div>
+    <div style="display:flex; align-items:center; gap:10px;">
+        <span id="cash-display" style="color:var(--warn)">₹0</span>
+        <div class="nav-btn" onclick="toggleSettings()">⚙️ SETTINGS</div>
+    </div>
+</div>
+
+<div class="inventory-bar">
+    <div>LEAKS: <span id="count-leak" class="inv-count">0</span></div>
+    <div>BOOSTS: <span id="count-time" class="inv-count">0</span></div>
+</div>
+
+<div class="terminal-container">
+    <div id="term-scroll">
+        <div id="game-logs"></div>
+        <div id="active-input" style="display:none;" class="input-line">
+            <span class="prompt">root@hack:~#</span><span id="current-typing"></span><span class="cursor"></span>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="settings-modal" class="overlay">
+        <div class="modal-content">
+            <h3 style="color:var(--neon)">SYSTEM CONFIG</h3>
+            <button class="setting-btn" onclick="setDifficulty(300, 'BEGINNER')">BEGINNER (5:00)</button>
+            <button class="setting-btn" onclick="setDifficulty(60, 'PROFESSIONAL')">PROFESSIONAL (1:00)</button>
+            <button class="setting-btn" onclick="setDifficulty(30, 'ELITE')">ELITE (0:30)</button>
+            <div style="border:1px dashed var(--warn); margin-top:15px; padding:10px;">
+                <h4 style="color:var(--warn); margin:0">BLACK MARKET</h4>
+                <button class="setting-btn" style="font-size:0.8em" onclick="buyItem('leak', 50000)">BUY LEAK (₹50k)</button>
+                <button class="setting-btn" style="font-size:0.8em" onclick="buyItem('time', 30000)">BUY BOOSTER (₹30k)</button>
+            </div>
+            <button class="setting-btn" style="margin-top:10px; border-color:#fff;" onclick="toggleSettings()">CLOSE</button>
+        </div>
+    </div>
+
+    <div id="abort-modal" class="overlay" style="z-index:600;">
+        <div class="modal-content" style="border-color:var(--fail); box-shadow:0 0 15px var(--fail);">
+            <h3 style="color:var(--fail)">TERMINATE MISSION?</h3>
+            <button class="setting-btn" style="color:var(--fail); border-color:var(--fail);" onclick="location.reload()">YES, ABORT</button>
+            <button class="setting-btn" onclick="document.getElementById('abort-modal').style.display='none'">CANCEL</button>
+        </div>
+    </div>
+
+    <div id="loading-screen">
+        <div style="color:var(--neon); font-size:0.8em; letter-spacing:2px;">EXTRACTING DATA...</div>
+        <div class="progress-bar"><div id="p-fill" class="progress-fill"></div></div>
+    </div>
+    
+    <div id="dummy-id" class="overlay">
+        <div style="border:1px solid var(--neon); padding:20px; background:#050505; width:85%;">
+            <h2 style="color:var(--neon)">[ ACCESS GRANTED ]</h2>
+            <p id="reward-details" style="font-size:0.75em; color:#888"></p>
+            <h2 id="target-cash" style="color:var(--warn)">₹0</h2>
+            <button class="setting-btn" onclick="collectLoot()">INITIATE TRANSFER</button>
+        </div>
+    </div>
+</div>
+
+<div class="keypad-wrapper">
+    <!-- NUMERIC PAD -->
+    <div id="num-pad">
+        <div class="key" onclick="press('1')">1</div><div class="key" onclick="press('2')">2</div><div class="key" onclick="press('3')">3</div>
+        <div class="key" onclick="press('4')">4</div><div class="key" onclick="press('5')">5</div><div class="key" onclick="press('6')">6</div>
+        <div class="key" onclick="press('7')">7</div><div class="key" onclick="press('8')">8</div><div class="key" onclick="press('9')">9</div>
+        <div class="key" style="color:var(--fail)" onclick="press('DEL')">⌫</div><div class="key" onclick="press('0')">0</div><div class="key" style="color:var(--neon)" onclick="press('ENT')">EXE</div>
+        <div class="key full-wide" style="color:var(--warn)" onclick="switchPad()">⌨️ SWITCH TO COMMAND MODE</div>
+        <div class="key full-wide" style="color:var(--fail)" onclick="showAbort()">❌ ABORT MISSION</div>
+    </div>
+
+    <!-- ALPHA PAD (QWERTY) -->
+    <div id="alpha-pad">
+        <div class="key" onclick="press('Q')">Q</div><div class="key" onclick="press('W')">W</div><div class="key" onclick="press('E')">E</div><div class="key" onclick="press('R')">R</div><div class="key" onclick="press('T')">T</div><div class="key" onclick="press('Y')">Y</div><div class="key" onclick="press('U')">U</div><div class="key" onclick="press('I')">I</div><div class="key" onclick="press('O')">O</div><div class="key" onclick="press('P')">P</div>
+        <div class="key" onclick="press('A')">A</div><div class="key" onclick="press('S')">S</div><div class="key" onclick="press('D')">D</div><div class="key" onclick="press('F')">F</div><div class="key" onclick="press('G')">G</div><div class="key" onclick="press('H')">H</div><div class="key" onclick="press('J')">J</div><div class="key" onclick="press('K')">K</div><div class="key" onclick="press('L')">L</div><div class="key" onclick="press('DEL')">⌫</div>
+        <div class="key" onclick="press(' ')">_</div><div class="key" onclick="press('Z')">Z</div><div class="key" onclick="press('X')">X</div><div class="key" onclick="press('C')">C</div><div class="key" onclick="press('V')">V</div><div class="key" onclick="press('B')">B</div><div class="key" onclick="press('N')">N</div><div class="key" onclick="press('M')">M</div><div class="key" style="grid-column: span 2; color:var(--neon)" onclick="press('ENT')">EXE</div>
+        <div class="key" style="grid-column: span 5; font-size:0.7em; color:var(--warn)" onclick="switchPad()">🔢 NUMERIC MODE</div>
+        <div class="key" style="grid-column: span 5; font-size:0.7em; color:var(--fail)" onclick="showAbort()">❌ ABORT MISSION</div>
+    </div>
+</div>
+
+<script>
+    let secret = "", timeLeft = 0, cash = parseInt(localStorage.getItem('h_cash_inr')) || 0;
+    let gameActive = false, inputBuffer = "", inventory = { leak: 0, time: 0 }, itemsUsedCost = 0, attempts = 0;
+    const logs = document.getElementById('game-logs');
+    const currentTyping = document.getElementById('current-typing');
+
+    function formatINR(v) { return "₹" + v.toLocaleString('en-IN'); }
+    function updateCash() { document.getElementById('cash-display').innerText = formatINR(cash); }
+    function updateInv() { document.getElementById('count-leak').innerText = inventory.leak; document.getElementById('count-time').innerText = inventory.time; }
+    updateCash(); updateInv();
+
+    function switchPad() {
+        const n = document.getElementById('num-pad');
+        const a = document.getElementById('alpha-pad');
+        if(n.style.display === "none") { n.style.display = "grid"; a.style.display = "none"; }
+        else { n.style.display = "none"; a.style.display = "grid"; }
+    }
+
+    function press(k) {
+        if(!gameActive) return;
+        if(k === 'DEL') inputBuffer = inputBuffer.slice(0, -1);
+        else if(k === 'ENT') { handleAction(inputBuffer); inputBuffer = ""; }
+        else { inputBuffer += k; }
+        currentTyping.innerText = inputBuffer;
+    }
+
+    function handleAction(val) {
+        let v = val.toLowerCase().trim();
+        if(v === "leak" || v === "use leak") {
+            if(inventory.leak > 0) { 
+                inventory.leak--; itemsUsedCost += 50000; updateInv(); 
+                print(`[SYS] DATA LEAK: PIN CONTAINS '${secret[Math.floor(Math.random()*4)]}'`, "var(--warn)"); 
+            } else showNotif("NO LEAKS!", "var(--fail)");
+        } else if(v === "time" || v === "use time") {
+            if(inventory.time > 0) { 
+                inventory.time--; itemsUsedCost += 30000; updateInv(); 
+                timeLeft += 30; print("[SYS] SIGNAL BOOSTED: +30s", "var(--warn)"); 
+            } else showNotif("NO BOOSTERS!", "var(--fail)");
+        } else if(!isNaN(v) && v.length === 4) {
+            submitGuess(v);
+        } else print(`[ERR] INVALID: ${v}`, "var(--fail)");
+    }
+
+    function setDifficulty(s, l) {
+        secret = Math.floor(1000 + Math.random()*9000).toString();
+        timeLeft = s; gameActive = true; itemsUsedCost = 0; attempts = 0; toggleSettings(); logs.innerHTML = "";
+        document.getElementById('active-input').style.display = 'flex'; startTimer();
+        print(`[!] TARGET: ${l} LOCKED.`, "var(--warn)");
+    }
+
+    function startTimer() {
+        const itv = setInterval(() => {
+            if(!gameActive) { clearInterval(itv); return; }
+            timeLeft--;
+            document.getElementById('timer-display').innerText = `${Math.floor(timeLeft/60)}:${(timeLeft%60)<10?'0':''}${timeLeft%60}`;
+            if(timeLeft <= 0) { gameActive = false; showNotif("TRACED!", "var(--fail)"); setTimeout(() => location.reload(), 2000); }
+        }, 1000);
+    }
+
+    function print(t, c="var(--neon)") { 
+        const d = document.createElement('div'); d.style.color = c; d.innerHTML = t; logs.appendChild(d); 
+        document.getElementById('term-scroll').scrollTop = document.getElementById('term-scroll').scrollHeight; 
+    }
+
+    function submitGuess(g) {
+        attempts++;
+        let exact = 0, partial = 0, sArr = secret.split(''), gArr = g.split('');
+        for(let i=0; i<4; i++) if(gArr[i]===sArr[i]) { exact++; sArr[i]=gArr[i]=null; }
+        for(let i=0; i<4; i++) if(gArr[i]!==null && sArr.includes(gArr[i])) { partial++; sArr[sArr.indexOf(gArr[i])]=null; }
+        
+        print(`--------------------------------------------`, "#333");
+        print(`root@hack:~# INJECTING: ${g}`, "#fff");
+        print(`> STATUS: <span style="color:var(--warn)">[MATCH:${exact} | DATA:${partial}]</span>`, "var(--neon)");
+        print(`> AUDIT:  ATTEMPT #${attempts} | INV: (L:${inventory.leak} T:${inventory.time}) | USAGE: ${formatINR(itemsUsedCost)}`, "#555");
+        
+        if(exact === 4) { gameActive = false; print("--------------------------------------------", "#333"); print("SUCCESS: BROKEN.", "var(--neon)"); setTimeout(startLoadingSequence, 1000); }
+    }
+
+    function startLoadingSequence() {
+        document.getElementById('loading-screen').style.display = "flex";
+        let w = 0; const fill = document.getElementById('p-fill');
+        const itv = setInterval(() => { w++; fill.style.width = w + "%"; if(w >= 100) { clearInterval(itv); setTimeout(showLoot, 500); } }, 30);
+    }
+
+    function showLoot() {
+        document.getElementById('loading-screen').style.display="none";
+        let base = Math.floor(Math.random()*200000)+150000, bonus = itemsUsedCost * 2;
+        document.getElementById('reward-details').innerHTML = `BASE: ${formatINR(base)}<br>RECOVERY (2x): ${formatINR(bonus)}`;
+        document.getElementById('target-cash').innerText = formatINR(base+bonus);
+        document.getElementById('dummy-id').setAttribute('data-reward', base+bonus);
+        document.getElementById('dummy-id').style.display="flex";
+    }
+
+    function collectLoot() { cash += parseInt(document.getElementById('dummy-id').getAttribute('data-reward')); localStorage.setItem('h_cash_inr', cash); location.reload(); }
+    function toggleSettings() { const m = document.getElementById('settings-modal'); m.style.display = (m.style.display === "flex") ? "none" : "flex"; }
+    function showNotif(msg, color="var(--neon)") { document.getElementById('notif-text').innerText = msg; document.getElementById('system-notif').style.borderColor = color; document.getElementById('system-notif').style.display = "block"; }
+    function closeNotif() { document.getElementById('system-notif').style.display = "none"; }
+    function buyItem(t, c) { if(cash >= c) { cash -= c; inventory[t]++; updateCash(); updateInv(); localStorage.setItem('h_cash_inr', cash); showNotif("BOUGHT!"); } else showNotif("NO CASH!", "var(--fail)"); }
+    function showAbort() { if(gameActive) document.getElementById('abort-modal').style.display="flex"; }
+</script>
+</body>
+</html>
